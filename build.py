@@ -4,6 +4,7 @@
 import os
 import re
 import shutil
+from html import escape
 import markdown
 from pathlib import Path
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -75,6 +76,67 @@ def parse_frontmatter(text):
     return meta, body
 
 
+def normalize_cve(meta):
+    """Prefix the title with the CVE ID and derive severity from the CVSS score."""
+    cve = meta.get("cve", "")
+    title = meta.get("title", "")
+    if cve and cve.lower() not in title.lower():
+        meta["title"] = f"{cve}: {title}" if title else cve
+
+    if meta.get("severity"):
+        meta["severity"] = meta["severity"].lower()
+    elif meta.get("cvss"):
+        try:
+            score = float(meta["cvss"])
+        except ValueError:
+            return meta
+        meta["severity"] = ("critical" if score >= 9 else "high" if score >= 7
+                            else "medium" if score >= 4 else "low" if score > 0 else "none")
+    return meta
+
+
+def build_severity_html(meta):
+    """Build the severity badge for a CVE; empty for other content."""
+    sev = meta.get("severity", "")
+    if not sev:
+        return ""
+    label = escape(f"{sev.upper()} {meta.get('cvss', '')}".strip())
+    return f'<span class="severity {escape(sev)}">{label}</span>'
+
+
+def build_research_badge_html(meta):
+    """Badge marking a CVE as my own original research; empty otherwise."""
+    if meta.get("cve"):
+        return f'<span class="research-badge">{escape(meta["cve"])}</span>'
+    return ""
+
+
+def build_cve_facts_html(meta):
+    """Build the details table at the top of a CVE page, skipping blank fields."""
+    def link(url, label):
+        return f'<a href="{escape(url)}" target="_blank" rel="noopener">{escape(label)}</a>'
+
+    rows = []
+    cve = meta.get("cve", "")
+    if re.fullmatch(r'CVE-\d{4}-\d{4,}', cve):
+        rows.append(("CVE ID", link(f"https://nvd.nist.gov/vuln/detail/{cve}", cve)))
+    elif cve:
+        rows.append(("CVE ID", escape(cve)))
+    if meta.get("severity"):
+        rows.append(("Severity", build_severity_html(meta)))
+    for key, label in [("vector", "CVSS Vector"), ("product", "Product"),
+                       ("affected", "Affected"), ("fixed", "Fixed in"), ("cwe", "Weakness")]:
+        if meta.get(key):
+            rows.append((label, escape(meta[key])))
+    for key, label in [("advisory", "Advisory"), ("poc", "PoC")]:
+        if meta.get(key):
+            rows.append((label, link(meta[key], meta[key])))
+    if not rows:
+        return ""
+    body = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rows)
+    return f'<dl class="cve-facts">{body}</dl>'
+
+
 def render_template(template_name, **kwargs):
     """Render an HTML template with variable substitution."""
     tmpl = (TEMPLATES / template_name).read_text(encoding='utf-8')
@@ -119,6 +181,7 @@ def build_sidebar_html(all_posts, current_tags, root):
     # Collect categories (sections)
     blog_count = sum(1 for p in all_posts if 'blog/' in p.get('url', ''))
     writeup_count = sum(1 for p in all_posts if 'writeups/' in p.get('url', ''))
+    cve_count = sum(1 for p in all_posts if 'cves/' in p.get('url', ''))
 
     # Collect all tags with counts
     tag_counts = {}
@@ -150,6 +213,9 @@ def build_sidebar_html(all_posts, current_tags, root):
         </a>
         <a href="{root}writeups.html" class="sidebar-cat">
           <span>Writeups</span><span class="cat-count">{writeup_count}</span>
+        </a>
+        <a href="{root}cves.html" class="sidebar-cat">
+          <span>CVEs</span><span class="cat-count">{cve_count}</span>
         </a>
       </div>
       <div class="sidebar-section">
@@ -204,14 +270,24 @@ def build_post(md_path, section, all_posts, root=""):
     """Build a single post page and return its metadata."""
     text = md_path.read_text(encoding='utf-8')
     meta, body = parse_frontmatter(text)
+    facts_html = ""
+    research_badge = ""
+    if section == "cves":
+        normalize_cve(meta)
+        facts_html = build_cve_facts_html(meta)
+        research_badge = " " + build_research_badge_html(meta)
     html_body = md_to_html(body)
+    if section == "cves":
+        # Open external links in a new tab (e.g. the References list)
+        html_body = re.sub(r'<a href="(https?://[^"]+)"(?![^>]*target=)',
+                           r'<a href="\1" target="_blank" rel="noopener"', html_body)
 
     # Add IDs to headings and extract TOC
     html_body, toc_items = extract_toc(html_body)
     toc_html = build_toc_html(toc_items)
 
     back_url = f"{root}{section}.html"
-    back_label = "blog" if section == "blog" else "writeups"
+    back_label = "CVEs" if section == "cves" else section
 
     difficulty_badge = ""
     if meta.get("difficulty"):
@@ -230,12 +306,13 @@ def build_post(md_path, section, all_posts, root=""):
     article = f"""
     <a href="{back_url}" class="back-link">back to {back_label}</a>
     <article class="article-content" id="article-body">
-      <h1>{meta.get('title', 'Untitled')}{difficulty_badge}</h1>
+      <h1>{meta.get('title', 'Untitled')}{difficulty_badge}{research_badge}</h1>
       <div class="article-meta">
         <span class="date">{meta.get('date', '')}</span>
         <span class="read-time">{read_time} min read</span>
         {tags_html}
       </div>
+      {facts_html}
       <div class="post-search-bar">
         <input type="text" id="post-search" placeholder="Search in this post..." autocomplete="off">
       </div>
@@ -307,6 +384,12 @@ def build_listing(posts, section, title, description):
     posts_sorted = sorted(posts, key=lambda p: p.get("date", ""), reverse=True)
 
     search_html = build_search_filter_html(posts_sorted, show_tag_filters=False)
+    intro_html = ""
+    if section == "cves":
+        intro_html = """
+    <div class="section-intro">
+      <p>I am quite interested in security research, and this is where you will find unique things I have worked on and what I have found along the way.</p>
+    </div>"""
 
     cards = []
     for p in posts_sorted:
@@ -322,7 +405,7 @@ def build_listing(posts, section, title, description):
         <a href="{p['url']}" class="post-card" data-tags="{tags_str}">
           <div class="meta">
             <span class="date">{p.get('date', '')}</span>
-            {tags_html} {diff_html}
+            {tags_html} {diff_html} {build_severity_html(p)} {build_research_badge_html(p) if section == "cves" else ""}
           </div>
           <h2>{p.get('title', 'Untitled')}</h2>
           <p>{p.get('description', '')}</p>
@@ -334,6 +417,7 @@ def build_listing(posts, section, title, description):
       <h1>{title}</h1>
       <p>{description}</p>
     </div>
+    {intro_html}
     {search_html}
     <div class="post-list">
       {''.join(cards) if cards else '<p style="color:var(--text-dim)">No posts yet. Add .md files to content/' + section + '/ and rebuild.</p>'}
@@ -927,7 +1011,22 @@ def build():
             meta["_path"] = md
             project_posts.append(meta)
 
-    all_posts = blog_posts + writeup_posts + project_posts
+    cve_posts = []
+    cve_dir = CONTENT / "cves"
+    if cve_dir.exists():
+        for md in cve_dir.glob("*.md"):
+            # _template.md and any other _-prefixed draft stay unpublished
+            if md.name.startswith("_"):
+                continue
+            text = md.read_text(encoding='utf-8')
+            meta, _ = parse_frontmatter(text)
+            normalize_cve(meta)
+            meta["slug"] = md.stem
+            meta["url"] = f"cves/{md.stem}.html"
+            meta["_path"] = md
+            cve_posts.append(meta)
+
+    all_posts = blog_posts + writeup_posts + project_posts + cve_posts
 
     # Pass 2: build posts with sidebar using all_posts for context
     for p in blog_posts:
@@ -939,9 +1038,13 @@ def build():
     for p in project_posts:
         build_post(p["_path"], "projects", all_posts, root="../")
 
+    for p in cve_posts:
+        build_post(p["_path"], "cves", all_posts, root="../")
+
     build_listing(blog_posts, "blog", "cat /blog/*", "Cybersecurity articles, tutorials, and research")
     build_listing(writeup_posts, "writeups", "cat /writeups/*", "HackTheBox and CTF writeups")
     build_listing(project_posts, "projects", "ls /projects/", "Tools, research, and open-source security projects")
+    build_listing(cve_posts, "cves", "cat /cves/*", "Root cause, exploitation, and remediation for CVEs I have researched")
     build_resume()
     build_contact()
     build_index(blog_posts, writeup_posts)
@@ -954,6 +1057,8 @@ def build():
             section = "blog"
         elif "projects/" in url:
             section = "projects"
+        elif "cves/" in url:
+            section = "cves"
         else:
             section = "writeups"
         search_data.append({
@@ -970,6 +1075,7 @@ def build():
     print(f"[+] Built {len(blog_posts)} blog posts")
     print(f"[+] Built {len(writeup_posts)} writeups")
     print(f"[+] Built {len(project_posts)} projects")
+    print(f"[+] Built {len(cve_posts)} CVEs")
     print(f"[+] Search index: {len(search_data)} entries")
     print(f"[+] Output: {OUTPUT}")
 

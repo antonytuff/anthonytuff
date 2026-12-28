@@ -951,6 +951,92 @@ main { padding: 3rem 0; }
 .difficulty.hard { color: var(--red); border-color: var(--red); }
 .difficulty.insane { color: var(--purple); border-color: var(--purple); }
 
+/* CVE severity badges */
+.severity {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid;
+  color: var(--text-dim);
+}
+.severity.critical { color: #f97316; }
+
+.section-intro {
+  border-left: 3px solid var(--cyan);
+  padding: 0.25rem 1rem;
+  margin: 0 0 1.5rem;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+.severity.high { color: var(--red); }
+.severity.medium { color: var(--yellow); }
+.severity.low { color: var(--cyan); }
+
+/* CVE badge on research entries */
+@keyframes badge-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.research-badge {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.8rem;
+  color: #0b1220;
+  background: linear-gradient(90deg, #14b8a6, #38bdf8, #a78bfa, #f97316, #14b8a6);
+  background-size: 300% 100%;
+  animation: badge-shimmer 6s linear infinite;
+  border: 2px solid #0b1220;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55), 3px 3px 0 #0b1220;
+  vertical-align: middle;
+}
+@keyframes badge-glow {
+  0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.45), 3px 3px 0 #0b1220; }
+  50% { box-shadow: 0 0 22px rgba(167, 139, 250, 0.8), 3px 3px 0 #0b1220; }
+}
+@keyframes badge-sheen {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  60%, 100% { transform: translateX(260%) skewX(-20deg); }
+}
+.research-badge {
+  position: relative;
+  overflow: hidden;
+  animation: badge-shimmer 6s linear infinite, badge-glow 2.8s ease-in-out infinite;
+}
+.research-badge::before { content: '\2605  '; }
+.research-badge::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: badge-sheen 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+[data-theme="light"] .research-badge { border-color: #0f172a; }
+@media (prefers-reduced-motion: reduce) {
+  .research-badge, .research-badge::after { animation: none; }
+}
+
+/* CVE details table */
+.cve-facts {
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  margin: 1.5rem 0;
+  font-size: 0.85rem;
+}
+.cve-facts > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+}
+.cve-facts > div + div { border-top: 1px solid var(--border); }
+.cve-facts dt { color: var(--text-dim); }
+.cve-facts dd { overflow-wrap: anywhere; }
+
 .no-results {
   text-align: center;
   padding: 3rem;
@@ -2520,11 +2606,11 @@ img, svg, video, canvas, iframe, table { max-width: 100%; }
 @media (max-width: 900px) {
   .article-content { max-width: 100%; }
   .container { padding: 0 1.5rem; }
-  /* Tighten the bar so all six links still fit an iPad in portrait.
+  /* Tighten the bar so all seven links still fit an iPad in portrait.
      The logo subtitle is the widest part of the logo block, so it has to
      shrink too or it alone pushes the nav off-screen. */
-  #site-nav a { margin-left: 0.9rem; font-size: 0.72rem; }
-  .logo { font-size: 1.25rem; }
+  #site-nav a { margin-left: 0.65rem; font-size: 0.7rem; letter-spacing: 0.5px; }
+  .logo { font-size: 1.25rem; white-space: nowrap; }
   .logo-subtitle { font-size: 0.55rem; letter-spacing: 1px; }
   main { padding: 2.25rem 0; }
   .cert-grid { grid-template-columns: 1fr; }
