@@ -2511,6 +2511,8 @@ main { padding: 3rem 0; }
 
 /* ===== FOOTER ===== */
 footer {
+  position: relative;
+  z-index: 1;
   border-top: 1px solid var(--border);
   padding: 2rem 0;
   margin-top: 3rem;
@@ -2831,7 +2833,14 @@ img, svg, video, canvas, iframe, table { max-width: 100%; }
 
 
 /* Footer credit line */
-.footer-credit { font-size: 0.8rem; color: var(--text-dim); margin-top: 0.35rem; }
+.footer-credit {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cyan);
+  margin-top: 0.35rem;
+}
 .footer-heart { color: var(--red); display: inline-block; animation: footer-beat 1.6s ease-in-out infinite; }
 @keyframes footer-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .footer-heart { animation: none; } }
