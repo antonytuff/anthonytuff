@@ -2828,3 +2828,10 @@ img, svg, video, canvas, iframe, table { max-width: 100%; }
   margin: 0;
   padding: 1.2rem;
 }
+
+
+/* Footer credit line */
+.footer-credit { font-size: 0.8rem; color: var(--text-dim); margin-top: 0.35rem; }
+.footer-heart { color: var(--red); display: inline-block; animation: footer-beat 1.6s ease-in-out infinite; }
+@keyframes footer-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .footer-heart { animation: none; } }
